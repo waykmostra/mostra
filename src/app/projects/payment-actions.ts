@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { db } from '@/lib/supabase/helpers'
-import { newPayToken, syncProjectPaymentStatus } from '@/lib/payments'
+import { attachPaymentRequest as attach, newPayToken, syncProjectPaymentStatus } from '@/lib/payments'
 import { getStripe } from '@/lib/stripe'
 import type { PaymentRequest } from '@/lib/types'
 
@@ -17,8 +17,9 @@ export type PaymentActionResult = { success: true } | { success: false; error: s
 const MIN_EUR = 0.5
 const MAX_EUR = 1_000_000
 
-function revalidate(projectId: string) {
-  revalidatePath(`/projects/${projectId}`)
+function revalidate(projectId: string | null) {
+  if (projectId) revalidatePath(`/projects/${projectId}`)
+  revalidatePath('/payments')
 }
 
 export async function createPaymentRequest(input: {
@@ -87,7 +88,7 @@ export async function cancelPaymentRequest(requestId: string): Promise<PaymentAc
     .eq('status', 'open')
   if (error) return { success: false, error: error.message }
 
-  await syncProjectPaymentStatus(auth.admin, request.project_id)
+  if (request.project_id) await syncProjectPaymentStatus(auth.admin, request.project_id)
   revalidate(request.project_id)
   return { success: true }
 }
@@ -107,5 +108,68 @@ export async function deletePaymentRequest(requestId: string): Promise<PaymentAc
   if (error) return { success: false, error: error.message }
 
   revalidate(request.project_id)
+  return { success: true }
+}
+
+/**
+ * Paiement libre (action rapide « Nouveau paiement ») : une demande sans
+ * compte, avec rattachement facultatif à un client et/ou un projet dès la
+ * création. Renvoie le jeton du lien direct /pay/<jeton>.
+ */
+export async function createFreePaymentRequest(input: {
+  label: string
+  amountEur: number
+  projectId?: string | null
+  clientId?: string | null
+}): Promise<{ success: true; id: string; payToken: string } | { success: false; error: string }> {
+  const auth = await requireAdmin()
+  if ('error' in auth) return { success: false, error: auth.error }
+  const { supabase, user, admin } = auth
+
+  const label = input.label.trim()
+  if (!label || label.length > 120) return { success: false, error: 'Libellé requis (120 caractères max).' }
+  const amount = Number(input.amountEur)
+  if (!Number.isFinite(amount) || amount < MIN_EUR || amount > MAX_EUR) {
+    return { success: false, error: 'Montant invalide (entre 0,50 € et 1 000 000 €).' }
+  }
+
+  const payToken = newPayToken()
+  const { data, error } = await db(supabase)
+    .from('payment_requests')
+    .insert({ label, amount_cents: Math.round(amount * 100), pay_token: payToken, created_by: user.id })
+    .select('id')
+    .single()
+  if (error || !data) return { success: false, error: error?.message ?? 'Paiement non créé' }
+  const id = (data as { id: string }).id
+
+  if (input.projectId || input.clientId) {
+    const res = await attach(admin, id, { projectId: input.projectId ?? null, clientId: input.clientId ?? null })
+    if (!res.success) {
+      await supabase.from('payment_requests').delete().eq('id', id)
+      return res
+    }
+  }
+
+  revalidate(input.projectId ?? null)
+  return { success: true, id, payToken }
+}
+
+/** Rattache un paiement (payé ou non) à un client et/ou un projet, ou le détache. */
+export async function attachPaymentRequest(
+  requestId: string,
+  target: { projectId: string | null; clientId: string | null },
+): Promise<PaymentActionResult> {
+  const auth = await requireAdmin()
+  if ('error' in auth) return { success: false, error: auth.error }
+
+  const { data } = await auth.supabase.from('payment_requests').select('project_id').eq('id', requestId).maybeSingle()
+  const previousProject = (data as { project_id: string | null } | null)?.project_id ?? null
+
+  const res = await attach(auth.admin, requestId, target)
+  if (!res.success) return res
+
+  revalidate(previousProject)
+  revalidate(target.projectId)
+  revalidatePath('/finance')
   return { success: true }
 }

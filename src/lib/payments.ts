@@ -8,7 +8,11 @@ import { appUrl, getStripe } from '@/lib/stripe'
 import type { PaymentRequest, Project } from '@/lib/types'
 
 /**
- * Paiements Stripe Checkout (migration 038).
+ * Paiements Stripe Checkout (migrations 038 et 041).
+ *
+ * Une demande appartient à un projet, ou reste « libre » (action rapide
+ * Nouveau paiement) : sans projet ni compte, réglée par lien direct, puis
+ * rattachée après coup à un client et/ou un projet (attachPaymentRequest).
  *
  * Règles de sécurité :
  *   - le montant d'une session vient toujours de la base, jamais du navigateur ;
@@ -29,10 +33,32 @@ export function formatEur(cents: number): string {
   return (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 }
 
+type ProjectRef = Pick<Project, 'id' | 'name' | 'share_token' | 'client_id'>
+
+/** Libellé lisible d'une demande : « Projet — Libellé », ou le libellé seul (paiement libre). */
+function titleOf(request: Pick<PaymentRequest, 'label'>, project: { name: string } | null): string {
+  return project ? `${project.name} — ${request.label}` : request.label
+}
+
+/** Nom saisi par le payeur sur Stripe : « Prénom Nom · Société » si fournis. */
+function payerName(session: Stripe.Checkout.Session): string | null {
+  const d = session.customer_details
+  if (!d) return null
+  const person = d.individual_name || d.name
+  const parts = [person, d.business_name].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
+/** Identifiants des admins (destinataires d'un paiement libre). */
+async function adminIds(admin: Admin): Promise<string[]> {
+  const { data } = await admin.from('profiles').select('id').eq('is_admin', true)
+  return ((data as { id: string }[] | null) ?? []).map((p) => p.id)
+}
+
 export async function findRequestByToken(
   admin: Admin,
   payToken: string,
-): Promise<(PaymentRequest & { project: Pick<Project, 'id' | 'name' | 'share_token' | 'client_id'> }) | null> {
+): Promise<(PaymentRequest & { project: ProjectRef | null }) | null> {
   // Jeton malformé : inutile d'interroger la base.
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(payToken)) return null
   const { data } = await admin
@@ -40,7 +66,7 @@ export async function findRequestByToken(
     .select('*, project:projects(id, name, share_token, client_id)')
     .eq('pay_token', payToken)
     .maybeSingle()
-  return (data as (PaymentRequest & { project: Pick<Project, 'id' | 'name' | 'share_token' | 'client_id'> }) | null) ?? null
+  return (data as (PaymentRequest & { project: ProjectRef | null }) | null) ?? null
 }
 
 /**
@@ -59,9 +85,14 @@ export async function createCheckoutForRequest(
 
   const base = appUrl()
   const back =
-    returnTo === 'portal' && request.project.share_token
+    returnTo === 'portal' && request.project?.share_token
       ? `${base}/client/${request.project.share_token}/paiement`
       : `${base}/pay/${request.pay_token}`
+
+  const title = titleOf(request, request.project)
+  // Métadonnées Stripe : valeurs texte uniquement (pas de null).
+  const metadata: Record<string, string> = { payment_request_id: request.id }
+  if (request.project_id) metadata.project_id = request.project_id
 
   const session = await getStripe().checkout.sessions.create(
     {
@@ -73,16 +104,24 @@ export async function createCheckoutForRequest(
           price_data: {
             currency: request.currency,
             unit_amount: request.amount_cents,
-            product_data: { name: `${request.project.name} — ${request.label}` },
+            product_data: { name: title },
           },
         },
       ],
       client_reference_id: request.id,
-      metadata: { payment_request_id: request.id, project_id: request.project_id },
-      payment_intent_data: {
-        metadata: { payment_request_id: request.id, project_id: request.project_id },
-        description: `${request.project.name} — ${request.label}`,
-      },
+      metadata,
+      payment_intent_data: { metadata, description: title },
+      // Paiement libre : on demande le nom de la personne (et, si elle le
+      // souhaite, sa société ; l'email est toujours demandé par Checkout) pour
+      // savoir à qui rattacher le paiement.
+      ...(request.project_id
+        ? {}
+        : {
+            name_collection: {
+              individual: { enabled: true, optional: false },
+              business: { enabled: true, optional: true },
+            },
+          }),
       success_url: `${back}?paiement=ok&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${back}?paiement=annule`,
       locale: 'fr',
@@ -114,7 +153,7 @@ export async function settleCheckoutSession(session: Stripe.Checkout.Session): P
     .select('*, project:projects(id, name, client_id, value_eur)')
     .eq('id', requestId)
     .maybeSingle()
-  const request = data as (PaymentRequest & { project: Pick<Project, 'id' | 'name' | 'client_id' | 'value_eur'> }) | null
+  const request = data as (PaymentRequest & { project: Pick<Project, 'id' | 'name' | 'client_id' | 'value_eur'> | null }) | null
   if (!request) return 'ignored'
 
   // La session doit régler exactement cette demande, à ce montant.
@@ -130,7 +169,15 @@ export async function settleCheckoutSession(session: Stripe.Checkout.Session): P
   // Encaissement atomique : seule la première exécution passe de « open » à « paid ».
   const { data: updated } = await db(admin)
     .from('payment_requests')
-    .update({ status: 'paid', paid_at: paidAt, stripe_session_id: session.id, stripe_payment_intent_id: paymentIntentId })
+    .update({
+      status: 'paid',
+      paid_at: paidAt,
+      stripe_session_id: session.id,
+      stripe_payment_intent_id: paymentIntentId,
+      // Qui a payé : sert à rattacher un paiement libre au bon client.
+      payer_name: payerName(session),
+      payer_email: session.customer_details?.email ?? null,
+    })
     .eq('id', request.id)
     .eq('status', 'open')
     .select('id')
@@ -140,11 +187,11 @@ export async function settleCheckoutSession(session: Stripe.Checkout.Session): P
   const { data: revenue } = await db(admin)
     .from('revenues')
     .insert({
-      label: `${request.project.name} — ${request.label}`,
+      label: titleOf(request, request.project),
       amount_eur: request.amount_cents / 100,
       received_on: paidAt.slice(0, 10),
       category: 'service',
-      client_id: request.project.client_id,
+      client_id: request.client_id ?? request.project?.client_id ?? null,
       notes: `Stripe ${paymentIntentId ?? session.id}`,
     })
     .select('id')
@@ -156,26 +203,36 @@ export async function settleCheckoutSession(session: Stripe.Checkout.Session): P
       .eq('id', request.id)
   }
 
-  await syncProjectPaymentStatus(admin, request.project_id)
+  if (request.project_id) {
+    await syncProjectPaymentStatus(admin, request.project_id)
+    await db(admin).from('activity_logs').insert({
+      project_id: request.project_id,
+      user_id: null,
+      action: 'status_changed',
+      details: { message: `Paiement reçu : ${request.label} (${formatEur(request.amount_cents)})` },
+    })
+  }
 
-  await db(admin).from('activity_logs').insert({
-    project_id: request.project_id,
-    user_id: null,
-    action: 'status_changed',
-    details: { message: `Paiement reçu : ${request.label} (${formatEur(request.amount_cents)})` },
-  })
-
-  // Notification aux admins (in-app + push)
-  const r = await getProjectRecipients(request.project_id)
-  const recipients = [...new Set([...r.adminIds, ...(r.projectManagerId ? [r.projectManagerId] : [])])]
+  // Notification aux admins (in-app + push). Paiement libre : tous les admins,
+  // avec le nom du payeur pour savoir à qui le rattacher.
+  let recipients: string[]
+  if (request.project_id) {
+    const r = await getProjectRecipients(request.project_id)
+    recipients = [...new Set([...r.adminIds, ...(r.projectManagerId ? [r.projectManagerId] : [])])]
+  } else {
+    recipients = await adminIds(admin)
+  }
+  const payer = payerName(session) || session.customer_details?.email
   await createNotifications(
     recipients.map((userId) => ({
       userId,
       projectId: request.project_id,
       type: 'payment_received' as const,
       title: `💶 Paiement reçu : ${formatEur(request.amount_cents)}`,
-      message: `${request.project.name} — ${request.label}`,
-      link: `/projects/${request.project_id}`,
+      message: request.project
+        ? titleOf(request, request.project)
+        : `${request.label}${payer ? ` — ${payer}` : ''} · à rattacher`,
+      link: request.project_id ? `/projects/${request.project_id}` : '/payments',
     })),
   )
 
@@ -213,6 +270,62 @@ export async function syncProjectPaymentStatus(admin: Admin, projectId: string):
     update = { payment_status: 'invoiced' }
   }
   await db(admin).from('projects').update(update).eq('id', projectId)
+}
+
+/**
+ * Rattache une demande (payée ou non) à un client et/ou un projet. Si seul le
+ * projet est donné, le client est celui du projet. Le revenu déjà créé suit
+ * (client, libellé), et le statut de paiement des projets concernés est
+ * recalculé — l'ancien projet comme le nouveau. Finance ne compte rien deux
+ * fois : un projet ne garde que la part réglée hors Stripe.
+ */
+export async function attachPaymentRequest(
+  admin: Admin,
+  requestId: string,
+  target: { projectId: string | null; clientId: string | null },
+): Promise<{ success: true } | { success: false; error: string }> {
+  const { data } = await admin
+    .from('payment_requests')
+    .select('id, label, project_id, client_id, revenue_id')
+    .eq('id', requestId)
+    .maybeSingle()
+  const request = data as Pick<PaymentRequest, 'id' | 'label' | 'project_id' | 'client_id' | 'revenue_id'> | null
+  if (!request) return { success: false, error: 'Paiement introuvable' }
+
+  type Target = { id: string; name: string; client_id: string | null }
+  let project: Target | null = null
+  if (target.projectId) {
+    const { data: rawProject } = await admin
+      .from('projects')
+      .select('id, name, client_id')
+      .eq('id', target.projectId)
+      .maybeSingle()
+    project = rawProject as Target | null
+    if (!project) return { success: false, error: 'Projet introuvable' }
+  }
+  if (target.clientId) {
+    const { data: rawClient } = await admin.from('clients').select('id').eq('id', target.clientId).maybeSingle()
+    if (!rawClient) return { success: false, error: 'Client introuvable' }
+  }
+
+  const clientId = target.clientId ?? project?.client_id ?? null
+  const { error } = await db(admin)
+    .from('payment_requests')
+    .update({ project_id: project?.id ?? null, client_id: clientId })
+    .eq('id', request.id)
+  if (error) return { success: false, error: error.message }
+
+  // Le revenu déjà encaissé suit le rattachement.
+  if (request.revenue_id) {
+    await db(admin)
+      .from('revenues')
+      .update({ client_id: clientId, label: titleOf(request, project) })
+      .eq('id', request.revenue_id)
+  }
+
+  const touched = [...new Set([request.project_id, project?.id].filter(Boolean) as string[])]
+  for (const id of touched) await syncProjectPaymentStatus(admin, id)
+  return { success: true }
 }
 
 /**

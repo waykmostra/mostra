@@ -923,7 +923,13 @@ export type PaymentRequestStatus = 'open' | 'paid' | 'canceled'
 /** Une demande de paiement d'un projet (« Acompte 50 % », « Solde »…). */
 export interface PaymentRequest {
   id: string
-  project_id: string
+  /** NULL = paiement libre (migration 041), à rattacher après coup. */
+  project_id: string | null
+  /** Client CRM rattaché (migration 041). */
+  client_id: string | null
+  /** Saisis par la personne sur Stripe au paiement (migration 041). */
+  payer_name: string | null
+  payer_email: string | null
   label: string
   /** Montant en centimes. */
   amount_cents: number
@@ -940,8 +946,8 @@ export interface PaymentRequest {
   updated_at: string
 }
 
-export type PaymentRequestInsert = Pick<PaymentRequest, 'project_id' | 'label' | 'amount_cents' | 'pay_token'> &
-  Partial<Pick<PaymentRequest, 'created_by'>>
+export type PaymentRequestInsert = Pick<PaymentRequest, 'label' | 'amount_cents' | 'pay_token'> &
+  Partial<Pick<PaymentRequest, 'project_id' | 'client_id' | 'created_by'>>
 
 // ----------------------------------------------------------
 // Database type (structure Supabase)

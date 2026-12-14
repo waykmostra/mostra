@@ -38,7 +38,7 @@ export default async function PayPage({
 
       <div className="surface overflow-hidden">
         <div className="px-6 py-6">
-          <p className="mono-label text-faint">{request.project.name}</p>
+          <p className="mono-label text-faint">{request.project?.name ?? 'Mostra'}</p>
           <h1 className="mt-2 text-[1.375rem] leading-tight text-ink">{request.label}</h1>
           <p className="font-display tnum mt-4 text-[2.25rem] leading-none text-ink">
             {formatEur(request.amount_cents)}

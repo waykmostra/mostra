@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import {
+  CreditCard,
   Plus,
   UserPlus,
   Flag,
@@ -286,6 +287,9 @@ export default function DashboardClient({ projects, kpi, userName }: Props) {
           </Link>
           <Link href="/clients/new" className="btn-secondary">
             <UserPlus className="w-4 h-4" /> Nouveau client
+          </Link>
+          <Link href="/payments/new" className="btn-secondary">
+            <CreditCard className="w-4 h-4" /> Nouveau paiement
           </Link>
         </div>
       </section>
