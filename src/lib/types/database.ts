@@ -1041,8 +1041,27 @@ export interface BillingDocument {
   issued_at: string | null
   paid_at: string | null
   created_by: string | null
+  /** Lien client /d/<jeton> (migration 043). */
+  access_token: string
   created_at: string
   updated_at: string
+}
+
+export type BillingSendKind = 'send' | 'reminder'
+export type BillingSendChannel = 'email' | 'mail_app' | 'link'
+
+/** Un envoi ou une relance d'un devis / d'une facture (migration 043). */
+export interface BillingSend {
+  id: string
+  document_id: string
+  kind: BillingSendKind
+  channel: BillingSendChannel
+  to_email: string | null
+  subject: string | null
+  message: string | null
+  provider_id: string | null
+  sent_by: string | null
+  sent_at: string
 }
 
 // ----------------------------------------------------------
@@ -1176,6 +1195,11 @@ export interface Database {
         Row:    BillingDocument
         Insert: Partial<BillingDocument> & Pick<BillingDocument, 'kind'>
         Update: Partial<Omit<BillingDocument, 'id' | 'created_at'>>
+      }
+      billing_sends: {
+        Row:    BillingSend
+        Insert: Partial<BillingSend> & Pick<BillingSend, 'document_id' | 'kind' | 'channel'>
+        Update: Partial<Omit<BillingSend, 'id'>>
       }
       payment_requests: {
         Row:    PaymentRequest

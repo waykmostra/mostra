@@ -5,7 +5,9 @@ import { requireAdmin } from '@/lib/auth'
 import { db } from '@/lib/supabase/helpers'
 import { computeTotals } from '@/lib/billing/compute'
 import { issueDocument, recipientFrom, sanitizeLines } from '@/lib/billing/documents'
-import type { BillingDocument, BillingKind, BillingRecipient, BillingSettings } from '@/lib/types'
+import { billingEmailEnabled, sendBillingEmail } from '@/lib/billing/send'
+import { appUrl } from '@/lib/stripe'
+import type { BillingDocument, BillingKind, BillingRecipient, BillingSendChannel, BillingSendKind, BillingSettings } from '@/lib/types'
 
 /**
  * Devis et factures (migration 042) — admin uniquement.
@@ -173,6 +175,68 @@ export async function setQuoteStatus(id: string, status: 'sent' | 'accepted' | '
 async function closePaymentLink(admin: unknown, doc: BillingDocument) {
   if (!doc.payment_request_id) return
   await db(admin).from('payment_requests').update({ status: 'canceled' }).eq('id', doc.payment_request_id).eq('status', 'open')
+}
+
+/**
+ * Envoi ou relance d'un document émis.
+ *   - email : mail automatique (Resend), PDF joint ; adresse obligatoire ;
+ *   - mail_app / link : Kylian envoie lui-même (sa messagerie, WhatsApp…) ;
+ *     on garde seulement la trace, l'adresse peut manquer.
+ */
+export async function sendBillingDocument(input: {
+  id: string
+  kind: BillingSendKind
+  channel: BillingSendChannel
+  to: string
+  subject: string
+  message: string
+}): Promise<Result> {
+  const auth = await requireAdmin()
+  if ('error' in auth) return { success: false, error: auth.error }
+  const { admin, user } = auth
+  if (input.kind !== 'send' && input.kind !== 'reminder') return { success: false, error: 'Type d’envoi invalide' }
+  if (!['email', 'mail_app', 'link'].includes(input.channel)) return { success: false, error: 'Canal invalide' }
+
+  const { data } = await admin
+    .from('billing_documents')
+    .select('*, payment:payment_requests(pay_token, status)')
+    .eq('id', input.id)
+    .maybeSingle()
+  const doc = data as (BillingDocument & { payment: { pay_token: string; status: string } | null }) | null
+  if (!doc || !doc.number) return { success: false, error: 'Seul un document émis peut être envoyé.' }
+  if (doc.status === 'canceled') return { success: false, error: 'Ce document est annulé.' }
+
+  const to = (input.to ?? '').trim().slice(0, 200)
+  const subject = (input.subject ?? '').trim().slice(0, 300)
+  const message = (input.message ?? '').trim().slice(0, 5000)
+  if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { success: false, error: 'Adresse mail invalide' }
+
+  let providerId: string | null = null
+  if (input.channel === 'email') {
+    if (!billingEmailEnabled()) return { success: false, error: 'Envoi automatique non configuré : utilise « Ouvrir dans ma messagerie ».' }
+    if (!to) return { success: false, error: 'Indique l’adresse mail du client.' }
+    if (!subject || !message) return { success: false, error: 'Objet et message requis.' }
+    const base = appUrl()
+    const payUrl =
+      doc.kind === 'invoice' && doc.status === 'issued' && doc.payment?.status === 'open' ? `${base}/pay/${doc.payment.pay_token}` : null
+    const sent = await sendBillingEmail({ doc, to, subject, message, link: `${base}/d/${doc.access_token}`, payUrl })
+    if (!sent.ok) return { success: false, error: sent.error }
+    providerId = sent.id
+  }
+
+  const { error } = await db(admin).from('billing_sends').insert({
+    document_id: doc.id,
+    kind: input.kind,
+    channel: input.channel,
+    to_email: to || null,
+    subject: subject || null,
+    message: message || null,
+    provider_id: providerId,
+    sent_by: user.id,
+  })
+  if (error) return { success: false, error: input.channel === 'email' ? `Mail envoyé, mais non enregistré : ${error.message}` : error.message }
+  revalidate(doc.id)
+  return { success: true }
 }
 
 /** Facture réglée hors Stripe (virement) : payée, et son lien de paiement est fermé. */

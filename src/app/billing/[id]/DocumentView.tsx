@@ -7,7 +7,8 @@ import { Ban, Check, ChevronLeft, Download, FileText, Link2, Loader2, ThumbsDown
 import { toast } from 'sonner'
 import { formatCents, formatDateFr, KIND_LABEL, STATUS_LABEL, STATUS_TONE } from '@/lib/billing/compute'
 import { cancelInvoice, convertQuoteToInvoice, markInvoicePaid, setQuoteStatus } from '../actions'
-import type { BillingDocument } from '@/lib/types'
+import SendPanel from './SendPanel'
+import type { BillingDocument, BillingSend } from '@/lib/types'
 
 type Doc = BillingDocument & {
   payment: { pay_token: string; status: string } | null
@@ -18,9 +19,11 @@ type Doc = BillingDocument & {
 export default function DocumentView({
   doc,
   invoiceFromQuote,
+  send,
 }: {
   doc: Doc
   invoiceFromQuote: { id: string; number: string | null } | null
+  send: { link: string; suggestedEmail: string; sends: BillingSend[]; emailEnabled: boolean }
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -159,6 +162,8 @@ export default function DocumentView({
           </>
         )}
       </div>
+
+      <SendPanel doc={doc} {...send} />
 
       {/* Aperçu figé */}
       <div className="overflow-hidden rounded-xl border border-line bg-surface">

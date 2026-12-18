@@ -16,7 +16,7 @@ const PUBLIC_ROUTES = ['/login']
 // - /pay/{token} : lien direct de paiement d'une demande (Stripe Checkout)
 // - /s/{token} : script d'un contenu partagé depuis Mostra Compagnon (lecture seule)
 // - /api/billing/ : PDF des devis/factures (la route vérifie admin ou jeton du portail)
-const PUBLIC_PREFIXES = ['/client/', '/setup-password/', '/pay/', '/s/', '/api/billing/']
+const PUBLIC_PREFIXES = ['/client/', '/setup-password/', '/pay/', '/s/', '/api/billing/', '/d/']
 
 // Routes réservées à l'admin (Kylian).
 // Un client connecté qui tente d'y accéder est redirigé vers /client/dashboard.

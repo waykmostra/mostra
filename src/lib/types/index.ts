@@ -65,6 +65,9 @@ export type {
   BillingSettings,
   BillingIssuer,
   BillingDocument,
+  BillingSend,
+  BillingSendKind,
+  BillingSendChannel,
   // Paiements Stripe (migration 038)
   PaymentRequestStatus,
   PaymentRequest,

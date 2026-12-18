@@ -7,7 +7,9 @@ import { getBillingSettings } from '@/lib/billing/documents'
 import { loadEditorOptions } from '../options'
 import DocumentEditor from '../DocumentEditor'
 import DocumentView from './DocumentView'
-import type { BillingDocument } from '@/lib/types'
+import { billingEmailEnabled } from '@/lib/billing/send'
+import { appUrl } from '@/lib/stripe'
+import type { BillingDocument, BillingSend } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Devis & factures — MOSTRA' }
@@ -44,5 +46,20 @@ export default async function BillingDocumentPage({ params }: { params: { id: st
     invoiceFromQuote = (inv as { id: string; number: string | null } | null) ?? null
   }
 
-  return <DocumentView doc={doc} invoiceFromQuote={invoiceFromQuote} />
+  // Envois passés et adresse suggérée : celle du document, sinon du contact, sinon du dernier envoi.
+  const [{ data: rawSends }, { data: rawClient }] = await Promise.all([
+    supabase.from('billing_sends').select('*').eq('document_id', doc.id).order('sent_at', { ascending: false }),
+    doc.client_id ? supabase.from('clients').select('email').eq('id', doc.client_id).maybeSingle() : Promise.resolve({ data: null }),
+  ])
+  const sends = (rawSends as BillingSend[] | null) ?? []
+  const suggestedEmail =
+    doc.recipient?.email || (rawClient as { email: string | null } | null)?.email || sends.find((s) => s.to_email)?.to_email || ''
+
+  return (
+    <DocumentView
+      doc={doc}
+      invoiceFromQuote={invoiceFromQuote}
+      send={{ link: `${appUrl()}/d/${doc.access_token}`, suggestedEmail, sends, emailEnabled: billingEmailEnabled() }}
+    />
+  )
 }

@@ -12,7 +12,7 @@ export const runtime = 'nodejs'
 /**
  * PDF d'un devis / d'une facture.
  *   - admin : tous les documents (brouillon = aperçu avec les réglages actuels) ;
- *   - client : ?t=<share_token> du projet, documents émis uniquement.
+ *   - client : ?t=<share_token> du projet ou ?k=<access_token> du document, émis uniquement.
  * ?download=1 force le téléchargement.
  */
 export async function GET(request: Request, { params }: { params: { id: string } }) {
@@ -36,8 +36,13 @@ export async function GET(request: Request, { params }: { params: { id: string }
   const profile = await getCurrentProfile()
   const isAdmin = !!profile?.is_admin
   if (!isAdmin) {
+    // ?t = jeton du portail projet ; ?k = lien client du document (/d/<jeton>).
     const token = url.searchParams.get('t')
-    const allowed = !!token && !!doc.number && !!doc.project?.share_token && doc.project.share_token === token
+    const key = url.searchParams.get('k')
+    const allowed =
+      !!doc.number &&
+      ((!!token && !!doc.project?.share_token && doc.project.share_token === token) ||
+        (!!key && key.length >= 32 && doc.access_token === key))
     if (!allowed) return new NextResponse('Introuvable', { status: 404 })
   }
 
