@@ -67,5 +67,11 @@ export function mailtoHref(to: string, subject: string, message: string): string
   return `mailto:${encodeURIComponent(to.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
 }
 
+/** Nouveau message Gmail (web) pré-rempli : marche sans appli mail sur le PC. */
+export function gmailComposeHref(to: string, subject: string, message: string): string {
+  const e = encodeURIComponent
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${e(to.trim())}&su=${e(subject)}&body=${e(message)}`
+}
+
 export const SEND_KIND_LABEL: Record<BillingSendKind, string> = { send: 'Envoi', reminder: 'Relance' }
 export const SEND_CHANNEL_LABEL = { email: 'mail automatique', mail_app: 'ma messagerie', link: 'lien copié' } as const

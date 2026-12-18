@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Copy, Loader2, Mail, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { defaultMessage, defaultSubject, mailtoHref, SEND_CHANNEL_LABEL, SEND_KIND_LABEL } from '@/lib/billing/mail'
+import { defaultMessage, defaultSubject, gmailComposeHref, mailtoHref, SEND_CHANNEL_LABEL, SEND_KIND_LABEL } from '@/lib/billing/mail'
 import { sendBillingDocument } from '../actions'
 import type { BillingDocument, BillingSend, BillingSendChannel, BillingSendKind } from '@/lib/types'
 
@@ -61,6 +61,12 @@ export default function SendPanel({
       setOpen(null)
       router.refresh()
     })
+  }
+
+  function openGmail() {
+    // Ouvert dans le clic même, sinon le navigateur bloque la fenêtre.
+    window.open(gmailComposeHref(to, subject, message), '_blank', 'noopener')
+    record('mail_app', 'Gmail ouvert, envoi noté dans l’historique')
   }
 
   function openMailApp() {
@@ -131,8 +137,11 @@ export default function SendPanel({
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Envoyer le mail
               </button>
             )}
-            <button type="button" disabled={isPending} onClick={openMailApp} className={emailEnabled ? 'btn-secondary' : 'btn-brand'}>
-              <Mail className="h-4 w-4" /> Ouvrir dans ma messagerie
+            <button type="button" disabled={isPending} onClick={openGmail} className={emailEnabled ? 'btn-secondary' : 'btn-brand'}>
+              <Mail className="h-4 w-4" /> Ouvrir dans Gmail
+            </button>
+            <button type="button" disabled={isPending} onClick={openMailApp} className="btn-ghost">
+              <Mail className="h-4 w-4" /> Appli mail du PC
             </button>
             <button
               type="button"
@@ -148,7 +157,7 @@ export default function SendPanel({
           </div>
           {!emailEnabled && (
             <p className="text-xs text-faint">
-              Le mail automatique (PDF joint, envoyé depuis l’app) s’activera une fois Resend configuré. En attendant, ta messagerie s’ouvre avec tout pré-rempli.
+              Le mail automatique (PDF joint, envoyé depuis l’app) s’activera une fois Resend configuré. En attendant, Gmail s’ouvre avec tout pré-rempli : il ne reste qu’à cliquer sur Envoyer.
             </p>
           )}
         </div>
