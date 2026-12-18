@@ -1,4 +1,6 @@
 import 'server-only'
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import React from 'react'
 import { Document, Link, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
 import { formatCents, formatDateFr, lineHtCents } from './compute'
 import type { BillingDocument, BillingIssuer, BillingRecipient } from '@/lib/types'
@@ -17,10 +19,10 @@ const SOFT = '#F5F6F4'
 const GREEN = '#00B85C'
 
 const s = StyleSheet.create({
-  page: { paddingTop: 44, paddingBottom: 70, paddingHorizontal: 44, fontFamily: 'Helvetica', fontSize: 9.5, color: INK, lineHeight: 1.45 },
+  page: { paddingTop: 44, paddingBottom: 30, paddingHorizontal: 44, fontFamily: 'Helvetica', fontSize: 9.5, color: INK, lineHeight: 1.45 },
   row: { flexDirection: 'row' },
   between: { flexDirection: 'row', justifyContent: 'space-between' },
-  brand: { fontFamily: 'Helvetica-Bold', fontSize: 13, letterSpacing: 0.2 },
+  brand: { fontFamily: 'Helvetica-Bold', fontSize: 13, letterSpacing: 0.2, lineHeight: 1.3, marginBottom: 2 },
   brandDot: { color: GREEN },
   muted: { color: DIM },
   faint: { color: FAINT },
@@ -30,8 +32,8 @@ const s = StyleSheet.create({
   recipientBox: { width: 230, padding: 12, backgroundColor: SOFT, borderRadius: 6 },
   titleBlock: { marginTop: 34, marginBottom: 18, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: LINE },
   docType: { fontSize: 9, color: FAINT, textTransform: 'uppercase', letterSpacing: 1.2 },
-  docNumber: { fontFamily: 'Helvetica-Bold', fontSize: 22, color: INK, marginTop: 2 },
-  docTitle: { fontSize: 11, color: DIM, marginTop: 3 },
+  docNumber: { fontFamily: 'Helvetica-Bold', fontSize: 22, color: INK, marginTop: 2, lineHeight: 1.2 },
+  docTitle: { fontSize: 11, color: DIM, marginTop: 4, lineHeight: 1.35 },
   metaCell: { marginLeft: 22, alignItems: 'flex-end' },
   metaValue: { fontFamily: 'Helvetica-Bold', fontSize: 10 },
   tableHead: { flexDirection: 'row', backgroundColor: INK, color: '#FFFFFF', borderRadius: 4, paddingVertical: 7, paddingHorizontal: 10 },
@@ -45,12 +47,12 @@ const s = StyleSheet.create({
   totals: { width: 220 },
   totalLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   grand: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, paddingTop: 8, paddingHorizontal: 10, paddingBottom: 8, backgroundColor: SOFT, borderRadius: 6 },
-  grandLabel: { fontFamily: 'Helvetica-Bold', fontSize: 11 },
-  grandValue: { fontFamily: 'Helvetica-Bold', fontSize: 13, color: GREEN },
+  grandLabel: { fontFamily: 'Helvetica-Bold', fontSize: 11, lineHeight: 1.3 },
+  grandValue: { fontFamily: 'Helvetica-Bold', fontSize: 13, color: GREEN, lineHeight: 1.3 },
   box: { borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 12 },
   payBox: { borderWidth: 1, borderColor: GREEN, borderRadius: 6, padding: 12, marginTop: 18 },
   terms: { marginTop: 22, fontSize: 7.5, color: FAINT, lineHeight: 1.5 },
-  footer: { position: 'absolute', left: 44, right: 44, bottom: 26, paddingTop: 10, borderTopWidth: 1, borderTopColor: LINE, fontSize: 7.5, color: FAINT },
+  footer: { marginTop: 'auto', paddingTop: 10, borderTopWidth: 1, borderTopColor: LINE, fontSize: 7.5, color: FAINT },
 })
 
 function Lines({ text }: { text: (string | null | undefined)[] }) {
@@ -228,7 +230,7 @@ function BillingPdf({ doc, opts }: { doc: BillingDocument; opts: PdfOptions }) {
         </View>
 
         {/* Pied : identité légale + règlement */}
-        <View style={[s.footer, s.between]} fixed>
+        <View style={[s.footer, s.between]} wrap={false}>
           <View>
             <Text style={[s.bold, { color: DIM }]}>{i.trade_name}</Text>
             <Text>{i.owner_name}</Text>
@@ -242,10 +244,9 @@ function BillingPdf({ doc, opts }: { doc: BillingDocument; opts: PdfOptions }) {
             </View>
           )}
           <View style={{ alignItems: 'flex-end', justifyContent: 'flex-end' }}>
-            <Text
-              style={[s.bold, { color: INK }]}
-              render={({ pageNumber, totalPages }) => `${typeLabel} ${number} · ${pageNumber}/${totalPages}`}
-            />
+            <Text style={[s.bold, { color: INK }]}>
+              {typeLabel} {number}
+            </Text>
           </View>
         </View>
       </Page>
