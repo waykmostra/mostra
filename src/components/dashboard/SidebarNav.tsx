@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   ChevronRight,
   CreditCard,
+  FileText,
   ClipboardList,
   Contact,
   FolderKanban,
@@ -54,6 +55,7 @@ const GROUPS: {
     items: [
       { href: '/team', label: 'Équipe', icon: Contact, adminOnly: true },
       { href: '/finance', label: 'Finance', icon: Wallet, adminOnly: true },
+      { href: '/billing', label: 'Devis & factures', icon: FileText, adminOnly: true },
       { href: '/payments', label: 'Paiements', icon: CreditCard, adminOnly: true },
       { href: '/settings', label: 'Réglages', icon: Settings, adminOnly: true },
     ],

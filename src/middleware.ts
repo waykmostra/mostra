@@ -15,11 +15,12 @@ const PUBLIC_ROUTES = ['/login']
 // - /setup-password/{token} : flow initial pour définir le mot de passe
 // - /pay/{token} : lien direct de paiement d'une demande (Stripe Checkout)
 // - /s/{token} : script d'un contenu partagé depuis Mostra Compagnon (lecture seule)
-const PUBLIC_PREFIXES = ['/client/', '/setup-password/', '/pay/', '/s/']
+// - /api/billing/ : PDF des devis/factures (la route vérifie admin ou jeton du portail)
+const PUBLIC_PREFIXES = ['/client/', '/setup-password/', '/pay/', '/s/', '/api/billing/']
 
 // Routes réservées à l'admin (Kylian).
 // Un client connecté qui tente d'y accéder est redirigé vers /client/dashboard.
-const ADMIN_PREFIXES = ['/dashboard', '/projects', '/settings', '/clients', '/team', '/payments']
+const ADMIN_PREFIXES = ['/dashboard', '/projects', '/settings', '/clients', '/team', '/payments', '/billing']
 
 function isPublicRoute(pathname: string): boolean {
   if (PUBLIC_ROUTES.includes(pathname)) return true

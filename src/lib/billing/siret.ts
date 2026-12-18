@@ -20,6 +20,8 @@ export interface CompanyLookup {
   city: string | null
   country: string
   active: boolean
+  /** Entreprise en diffusion restreinte : nom et adresse à saisir à la main. */
+  restricted: boolean
 }
 
 // Formes juridiques courantes (nomenclature INSEE « catégories juridiques »).
@@ -71,6 +73,7 @@ function titleCase(s: string): string {
 
 interface ApiEtablissement {
   siret?: string
+  adresse?: string | null
   numero_voie?: string | null
   indice_repetition?: string | null
   type_voie?: string | null
@@ -108,12 +111,21 @@ export async function lookupCompany(query: string): Promise<CompanyLookup | { er
   if (!etab) return { error: 'Établissement introuvable pour ce SIRET.' }
 
   const legalCode = (r.nature_juridique as string | undefined) ?? null
+  const hidden = (v: unknown) => typeof v === 'string' && v.includes('NON-DIFFUSIBLE')
   const street = [etab.numero_voie, etab.indice_repetition, etab.type_voie, etab.libelle_voie]
-    .filter(Boolean)
+    .filter((v) => v && !hidden(v))
     .join(' ')
-  const address = [street ? titleCase(street) : null, etab.complement_adresse ? titleCase(etab.complement_adresse) : null]
+  let address = [street ? titleCase(street) : null, etab.complement_adresse && !hidden(etab.complement_adresse) ? titleCase(etab.complement_adresse) : null]
     .filter(Boolean)
     .join(', ')
+  // Établissement trouvé par SIRET : l'annuaire donne l'adresse d'un bloc
+  // (« 24 QUAI DE RIVE NEUVE 13007 MARSEILLE ») ; on retire code postal et ville.
+  if (!address && etab.adresse && !hidden(etab.adresse)) {
+    let a = etab.adresse
+    if (etab.code_postal) a = a.split(` ${etab.code_postal} `)[0]
+    address = titleCase(a.trim())
+  }
+  const restricted = hidden(r.nom_raison_sociale) || hidden(r.nom_complet) || hidden(etab.code_postal)
 
   const siren = r.siren as string
   // Associations et organismes publics (catégories 7xxx, 9xxx) : en général pas de TVA.
@@ -122,14 +134,15 @@ export async function lookupCompany(query: string): Promise<CompanyLookup | { er
   return {
     siret: etab.siret ?? id,
     siren,
-    legal_name: ((r.nom_raison_sociale as string | null) || (r.nom_complet as string)).trim(),
+    legal_name: restricted ? '' : ((r.nom_raison_sociale as string | null) || (r.nom_complet as string)).trim(),
     legal_form: legalCode ? LEGAL_FORMS[legalCode] ?? `Catégorie ${legalCode}` : null,
     naf_code: (r.activite_principale as string | null) ?? null,
     vat_number: vatApplicable ? vatNumberFromSiren(siren) : null,
     address: address || null,
-    postal_code: etab.code_postal ?? null,
+    postal_code: etab.code_postal && !hidden(etab.code_postal) ? etab.code_postal : null,
     city: etab.libelle_commune ? titleCase(etab.libelle_commune) : null,
     country: 'France',
     active: (etab.etat_administratif ?? r.etat_administratif) === 'A',
+    restricted,
   }
 }

@@ -59,7 +59,7 @@ export default function CompanyLegalCard({ company }: { company: Company }) {
     const c = res.company
     setForm({
       siret: c.siret,
-      legal_name: c.legal_name,
+      legal_name: c.legal_name || form.legal_name,
       legal_form: c.legal_form ?? '',
       naf_code: c.naf_code ?? '',
       vat_number: c.vat_number ?? '',
@@ -68,7 +68,8 @@ export default function CompanyLegalCard({ company }: { company: Company }) {
       city: c.city ?? '',
       country: c.country,
     })
-    toast.success(c.active ? 'Informations récupérées — vérifiez puis enregistrez' : 'Attention : cet établissement est fermé')
+    if (c.restricted) toast.warning('Entreprise en diffusion restreinte : complétez le nom et l’adresse à la main.')
+    else toast.success(c.active ? 'Informations récupérées — vérifiez puis enregistrez' : 'Attention : cet établissement est fermé')
   }
 
   function save() {
