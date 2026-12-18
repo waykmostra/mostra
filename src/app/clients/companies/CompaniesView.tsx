@@ -24,8 +24,11 @@ function eur(n: number): string {
 
 export default function CompaniesView({
   initialCompanies,
+  withoutCompanyCount = 0,
 }: {
   initialCompanies: CompanyWithStats[]
+  /** Contacts rattachés à aucune société : regroupés dans « Sans société », en dernier. */
+  withoutCompanyCount?: number
 }) {
   const router = useRouter()
   const [search, setSearch] = useState('')
@@ -185,8 +188,35 @@ export default function CompaniesView({
               </div>
             </Link>
           ))}
+          {withoutCompanyCount > 0 && !search.trim() && <WithoutCompanyCard count={withoutCompanyCount} />}
+        </div>
+      )}
+      {filtered.length === 0 && withoutCompanyCount > 0 && !search.trim() && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <WithoutCompanyCard count={withoutCompanyCount} />
         </div>
       )}
     </div>
+  )
+}
+
+/** Groupe virtuel « Sans société » : tous les contacts sans société, à retrier. */
+function WithoutCompanyCard({ count }: { count: number }) {
+  return (
+    <Link
+      href="/clients/companies/sans-societe"
+      className="group rounded-xl border border-dashed border-line-strong bg-surface-2/60 p-4 transition-colors hover:border-faint"
+    >
+      <div className="mb-3 flex items-center gap-3">
+        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
+          <Users className="h-5 w-5 text-faint" />
+        </div>
+        <p className="truncate text-sm font-semibold text-dim group-hover:text-ink">Sans société</p>
+        <ChevronRight className="ml-auto h-4 w-4 flex-shrink-0 text-faint group-hover:text-dim" />
+      </div>
+      <p className="text-[11px] text-dim">
+        {count} contact{count !== 1 ? 's' : ''} à rattacher
+      </p>
+    </Link>
   )
 }

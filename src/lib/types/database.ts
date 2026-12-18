@@ -770,11 +770,22 @@ export interface Company {
   notes: string | null
   /** Statut CRM (pipeline), comme les clients (migration 034). */
   status: ClientStatus
+  // ── Identité légale (migration 042), remplie depuis l'annuaire officiel ──
+  siret: string | null
+  siren: string | null
+  legal_name: string | null
+  legal_form: string | null
+  naf_code: string | null
+  vat_number: string | null
+  address: string | null
+  postal_code: string | null
+  city: string | null
+  country: string
   created_at: string
   updated_at: string
 }
 
-export type CompanyInsert = Omit<Company, 'id' | 'created_at' | 'updated_at' | 'website' | 'notes' | 'status'> & {
+export type CompanyInsert = Pick<Company, 'name'> & Partial<Omit<Company, 'id' | 'name' | 'created_at' | 'updated_at'>> & {
   id?: string
   website?: string | null
   notes?: string | null
@@ -949,6 +960,91 @@ export interface PaymentRequest {
 export type PaymentRequestInsert = Pick<PaymentRequest, 'label' | 'amount_cents' | 'pay_token'> &
   Partial<Pick<PaymentRequest, 'project_id' | 'client_id' | 'created_by'>>
 
+// ── Devis et factures (migration 042) ────────────────────────────
+
+export type BillingKind = 'quote' | 'invoice'
+export type BillingStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'issued' | 'paid' | 'canceled'
+
+/** Une ligne de devis/facture. Prix en centimes, TVA en % (0 en micro-entreprise). */
+export interface BillingLine {
+  label: string
+  quantity: number
+  unit_price_cents: number
+  vat_rate: number
+}
+
+/** Destinataire, figé à l'émission. */
+export interface BillingRecipient {
+  name: string
+  contact_name?: string | null
+  address?: string | null
+  postal_code?: string | null
+  city?: string | null
+  country?: string | null
+  siret?: string | null
+  vat_number?: string | null
+  email?: string | null
+}
+
+/** L'émetteur (billing_settings), figé à l'émission. */
+export interface BillingSettings {
+  trade_name: string
+  owner_name: string
+  tagline: string | null
+  address: string | null
+  postal_code: string | null
+  city: string | null
+  country: string
+  email: string | null
+  phone: string | null
+  siret: string | null
+  vat_number: string | null
+  iban: string | null
+  bic: string | null
+  vat_exemption_note: string
+  payment_terms: string
+  late_penalty_note: string
+  quote_terms: string
+  invoice_terms: string
+  deposit_note: string | null
+  quote_validity_days: number
+  last_quote_number: number
+  last_invoice_number: number
+  updated_at: string
+}
+
+export type BillingIssuer = Omit<BillingSettings, 'last_quote_number' | 'last_invoice_number' | 'updated_at'>
+
+export interface BillingDocument {
+  id: string
+  kind: BillingKind
+  number: string | null
+  status: BillingStatus
+  title: string
+  issue_date: string | null
+  valid_until: string | null
+  service_date: string | null
+  company_id: string | null
+  client_id: string | null
+  project_id: string | null
+  recipient: BillingRecipient
+  issuer: BillingIssuer | null
+  lines: BillingLine[]
+  total_ht_cents: number
+  total_vat_cents: number
+  total_ttc_cents: number
+  payment_terms: string | null
+  terms: string | null
+  notes: string | null
+  quote_id: string | null
+  payment_request_id: string | null
+  issued_at: string | null
+  paid_at: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
 // ----------------------------------------------------------
 // Database type (structure Supabase)
 // ----------------------------------------------------------
@@ -1071,6 +1167,16 @@ export interface Database {
         Insert: Partial<TeamMemberRole>
         Update: never
       }
+      billing_settings: {
+        Row:    BillingSettings
+        Insert: Partial<BillingSettings>
+        Update: Partial<BillingSettings>
+      }
+      billing_documents: {
+        Row:    BillingDocument
+        Insert: Partial<BillingDocument> & Pick<BillingDocument, 'kind'>
+        Update: Partial<Omit<BillingDocument, 'id' | 'created_at'>>
+      }
       payment_requests: {
         Row:    PaymentRequest
         Insert: PaymentRequestInsert
@@ -1105,6 +1211,10 @@ export interface Database {
       is_project_client: {
         Args:    { p_project_id: string }
         Returns: boolean
+      }
+      next_billing_number: {
+        Args:    { p_kind: BillingKind; p_date: string }
+        Returns: string
       }
     }
   }

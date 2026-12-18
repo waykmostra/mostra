@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { db } from '@/lib/supabase/helpers'
 import { createNotifications, getProjectRecipients } from '@/lib/notifications'
 import { appUrl, getStripe } from '@/lib/stripe'
+import { markInvoicePaidByPayment } from '@/lib/billing/documents'
 import type { PaymentRequest, Project } from '@/lib/types'
 
 /**
@@ -202,6 +203,9 @@ export async function settleCheckoutSession(session: Stripe.Checkout.Session): P
       .update({ revenue_id: (revenue as { id: string }).id })
       .eq('id', request.id)
   }
+
+  // Facture liée à ce lien de paiement : elle passe « payée ».
+  await markInvoicePaidByPayment(admin, request.id, paidAt)
 
   if (request.project_id) {
     await syncProjectPaymentStatus(admin, request.project_id)

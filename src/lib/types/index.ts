@@ -57,6 +57,14 @@ export type {
   TeamMemberInsert,
   TeamMemberUpdate,
   TeamMemberWithRoles,
+  // Devis et factures (migration 042)
+  BillingKind,
+  BillingStatus,
+  BillingLine,
+  BillingRecipient,
+  BillingSettings,
+  BillingIssuer,
+  BillingDocument,
   // Paiements Stripe (migration 038)
   PaymentRequestStatus,
   PaymentRequest,

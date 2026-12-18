@@ -16,7 +16,10 @@ export default async function CompaniesPage() {
   if (!profile.is_admin) redirect('/client/dashboard')
 
   const supabase = createClient()
-  const companies = await getCompaniesWithStats(supabase)
+  const [companies, { count }] = await Promise.all([
+    getCompaniesWithStats(supabase),
+    supabase.from('clients').select('id', { count: 'exact', head: true }).is('company_id', null),
+  ])
 
-  return <CompaniesView initialCompanies={companies} />
+  return <CompaniesView initialCompanies={companies} withoutCompanyCount={count ?? 0} />
 }

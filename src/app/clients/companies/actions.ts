@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/supabase/helpers'
 import { requireAdmin } from '@/lib/auth'
+import { lookupCompany, type CompanyLookup } from '@/lib/billing/siret'
 import type { ClientStatus } from '@/lib/types'
 
 const COMPANY_STATUSES: ClientStatus[] = ['active', 'former']
@@ -78,7 +79,28 @@ export interface UpdateCompanyInput {
   name?: string
   website?: string | null
   notes?: string | null
+  // Identité légale (migration 042)
+  siret?: string | null
+  siren?: string | null
+  legal_name?: string | null
+  legal_form?: string | null
+  naf_code?: string | null
+  vat_number?: string | null
+  address?: string | null
+  postal_code?: string | null
+  city?: string | null
+  country?: string | null
 }
+
+const LEGAL_FIELDS = [
+  'legal_name',
+  'legal_form',
+  'naf_code',
+  'vat_number',
+  'address',
+  'postal_code',
+  'city',
+] as const
 
 export async function updateCompany(id: string, input: UpdateCompanyInput): Promise<CompanyResult> {
   const auth = await requireAdmin()
@@ -93,6 +115,16 @@ export async function updateCompany(id: string, input: UpdateCompanyInput): Prom
   }
   if (input.website !== undefined) patch.website = input.website?.trim() || null
   if (input.notes !== undefined) patch.notes = input.notes?.trim() || null
+  if (input.siret !== undefined) {
+    const siret = input.siret?.replace(/\s/g, '') || null
+    if (siret && !/^\d{14}$/.test(siret)) return { success: false, error: 'Le SIRET doit faire 14 chiffres.' }
+    patch.siret = siret
+    patch.siren = siret ? siret.slice(0, 9) : input.siren ?? null
+  }
+  for (const key of LEGAL_FIELDS) {
+    if (input[key] !== undefined) patch[key] = input[key]?.trim() || null
+  }
+  if (input.country !== undefined) patch.country = input.country?.trim() || 'France'
 
   if (Object.keys(patch).length === 0) return { success: true }
 
@@ -181,4 +213,19 @@ export async function updateCompanyStatus(
 
   revalidate(companyId)
   return { success: true }
+}
+
+/**
+ * Cherche une société par SIRET/SIREN dans l'annuaire officiel (gratuit) et
+ * renvoie ses informations légales, sans rien enregistrer : la fiche se met à
+ * jour quand l'admin valide.
+ */
+export async function lookupCompanyBySiret(siret: string): Promise<
+  { success: true; company: CompanyLookup } | { success: false; error: string }
+> {
+  const auth = await requireAdmin()
+  if ('error' in auth) return { success: false, error: auth.error }
+  const res = await lookupCompany(siret)
+  if ('error' in res) return { success: false, error: res.error }
+  return { success: true, company: res }
 }

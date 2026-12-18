@@ -6,6 +6,7 @@ import { getCurrentProfile } from '@/lib/auth'
 import { getCompanyDetail } from '@/lib/supabase/queries'
 import { formatDate } from '@/lib/utils/dates'
 import CompanyHeader from './CompanyHeader'
+import CompanyLegalCard from './CompanyLegalCard'
 import AddContactMenu from './AddContactMenu'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -56,6 +57,9 @@ export default async function CompanyDetailPage({ params }: { params: { id: stri
 
       {/* Header éditable + suppression */}
       <CompanyHeader company={company} />
+
+      {/* SIRET, adresse, TVA : utilisés par les devis et factures */}
+      <CompanyLegalCard company={company} />
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
