@@ -14,6 +14,12 @@ const nextConfig = {
     staleTimes: {
       dynamic: 0,
     },
+    // pdfkit (moteur de @react-pdf) charge ses polices standard par un require
+    // dynamique que le traçage de Vercel ne voit pas : sans ça, la route PDF
+    // plante en prod (« Cannot load the standard font Helvetica »).
+    outputFileTracingIncludes: {
+      '/api/billing/**': ['./node_modules/pdfkit/js/standard-fonts/**/*'],
+    },
     // Tree-shake les imports « barrel » pour alléger les bundles client.
     optimizePackageImports: [
       'lucide-react',
