@@ -8,6 +8,7 @@ import type { BillingDocument } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+export const fetchCache = 'force-no-store'
 
 /**
  * PDF d'un devis / d'une facture.

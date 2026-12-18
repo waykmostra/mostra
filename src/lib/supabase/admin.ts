@@ -16,6 +16,11 @@ export function createAdminClient() {
         autoRefreshToken: false,
         persistSession: false,
       },
+      // Jamais de cache de données Next sur le service role : sinon une route
+      // peut resservir une ligne lue avant une migration ou un changement.
+      global: {
+        fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: 'no-store' }),
+      },
     }
   )
 }
