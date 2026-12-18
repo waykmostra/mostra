@@ -19,6 +19,8 @@ const nextConfig = {
     // plante en prod (« Cannot load the standard font Helvetica »).
     outputFileTracingIncludes: {
       '/api/billing/**': ['./node_modules/pdfkit/js/standard-fonts/**/*'],
+      // Le PDF joint aux mails est rendu dans l'action serveur de /billing/[id].
+      '/billing/**': ['./node_modules/pdfkit/js/standard-fonts/**/*'],
     },
     // Tree-shake les imports « barrel » pour alléger les bundles client.
     optimizePackageImports: [
